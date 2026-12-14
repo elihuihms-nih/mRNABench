@@ -1,17 +1,14 @@
 import os
-from pathlib import Path
 import requests
-from tqdm import tqdm
 import yaml
 
+from pathlib import Path
+from typing import Iterable
+from tqdm import tqdm
 from warnings import warn
 
 
-def download_file(
-    url: str,
-    download_dir: str,
-    force_redownload: bool = False
-) -> str:
+def download_file(url: str, download_dir: str, force_redownload: bool = False) -> str:
     """Download file at the given url.
 
     Args:
@@ -89,10 +86,12 @@ class DataManager:
             with open(self.config_path) as stream:
                 return yaml.safe_load(stream)["data_path"]
         else:
-            raise RuntimeError((
-                "Data storage path is not set. Please run: "
-                "mrna_bench.update_data_path(path_to_store_data)"
-            ))
+            raise RuntimeError(
+                (
+                    "Data storage path is not set. Please run: "
+                    "mrna_bench.update_data_path(path_to_store_data)"
+                )
+            )
 
     def update_model_weights_path(self, model_weights_path: str):
         """Update path to model weights storage directory.
@@ -101,9 +100,7 @@ class DataManager:
             model_weights_path: New path to model weights storage directory.
         """
         model_weights_path = os.path.normpath(model_weights_path)
-        model_weights_path = str(
-            Path(model_weights_path).expanduser().resolve()
-        )
+        model_weights_path = str(Path(model_weights_path).expanduser().resolve())
 
         config = {"model_weights_path": model_weights_path}
 
@@ -208,10 +205,7 @@ def set_model_cache_var(cache_var: str = "HF_HUB_CACHE") -> str | None:
     return old_value
 
 
-def revert_model_cache_var(
-    old_value: str | None,
-    cache_var: str = "HF_HUB_CACHE"
-):
+def revert_model_cache_var(old_value: str | None, cache_var: str = "HF_HUB_CACHE"):
     """Reverts HF_HUB_CACHE to the old value.
 
     Restores the HF_HUB_CACHE environment variable to its previous
@@ -224,3 +218,56 @@ def revert_model_cache_var(
         os.environ.pop(cache_var, None)
     else:
         os.environ[cache_var] = old_value
+
+
+def split_sequence(sequence: str, cds: Iterable[int]) -> tuple[str, str, str]:
+    """From a sequence and a CDS mask, split into 5' UTR, CDS, and 3' UTR.
+
+    Args:
+        sequence: The full mRNA sequence.
+        cds: A list of integers indicating the CDS region (1 for CDS, 0 otherwise).
+
+    Returns:
+        A tuple containing the 5' UTR, CDS, and 3' UTR sequences.
+    """
+    if not isinstance(sequence, str) or not isinstance(cds, Iterable):
+        raise ValueError("Expected a sequence string and a CDS iterable")
+    if len(sequence) != len(cds):
+        raise ValueError("Sequence and mask lengths must match")
+    if any(type(value) is not int or value not in (0, 1) for value in cds):
+        raise ValueError("Mask must contain only integer zeros and ones")
+
+    start = next((i for i, value in enumerate(cds) if value == 1), len(cds))
+    end = start
+
+    while end < len(cds) and cds[end] == 1:
+        if cds[end : end + 3] != [1, 0, 0]:
+            raise ValueError(f"Incomplete CDS mask triplet at index {end}")
+        end += 3
+
+    if any(cds[end:]):
+        raise ValueError("CDS mask must contain only zeros after the CDS")
+
+    return sequence[:start], sequence[start:end], sequence[end:]
+
+
+def combine_sequences(five_utr: str, cds: str, three_utr: str) -> tuple[str, list[int]]:
+    """Combine 5' UTR, CDS, and 3' UTR sequences into a full sequence and CDS mask.
+
+    Args:
+        five_utr: The 5' UTR sequence.
+        cds: The CDS sequence.
+        three_utr: The 3' UTR sequence.
+
+    Returns:
+        A tuple containing the full sequence and the corresponding CDS mask.
+    """
+    assert len(cds) % 3 == 0, "CDS length must be a multiple of 3"
+
+    full_sequence = five_utr + cds + three_utr
+    cds_mask = (
+        [0] * len(five_utr)
+        + [1 if i % 3 == 0 else 0 for i in range(len(cds))]
+        + [0] * len(three_utr)
+    )
+    return full_sequence, cds_mask

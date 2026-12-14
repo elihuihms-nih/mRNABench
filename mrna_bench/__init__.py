@@ -5,7 +5,9 @@ from mrna_bench.utils import (
     get_model_weights_path,
     update_model_weights_path,
     set_model_cache_var,
-    revert_model_cache_var
+    revert_model_cache_var,
+    split_sequence,
+    combine_sequences,
 )
 
 __all__ = [
@@ -17,4 +19,6 @@ __all__ = [
     "update_model_weights_path",
     "set_model_cache_var",
     "revert_model_cache_var",
+    "split_sequence",
+    "combine_sequences",
 ]
