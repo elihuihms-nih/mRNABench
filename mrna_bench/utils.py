@@ -1,6 +1,8 @@
 import os
 import requests
 import yaml
+import numpy as np
+import pandas as pd
 
 from pathlib import Path
 from typing import Iterable
@@ -220,35 +222,54 @@ def revert_model_cache_var(old_value: str | None, cache_var: str = "HF_HUB_CACHE
         os.environ[cache_var] = old_value
 
 
-def split_sequence(sequence: str, cds: Iterable[int]) -> tuple[str, str, str]:
-    """From a sequence and a CDS mask, split into 5' UTR, CDS, and 3' UTR.
 
-    Args:
-        sequence: The full mRNA sequence.
-        cds: A list of integers indicating the CDS region (1 for CDS, 0 otherwise).
+def split_sequence(
+    sequence: str,
+    cds: np.ndarray | pd.Series,
+    strict: bool = True
+) -> tuple[str, str, str]:
+    """Split mRNA using a mask marking each CDS codon's first base."""
+    if not isinstance(sequence, str):
+        raise ValueError("Expected a sequence string")
 
-    Returns:
-        A tuple containing the 5' UTR, CDS, and 3' UTR sequences.
-    """
-    if not isinstance(sequence, str) or not isinstance(cds, Iterable):
-        raise ValueError("Expected a sequence string and a CDS iterable")
-    if len(sequence) != len(cds):
+    try:
+        mask = np.asarray(cds, dtype=int)
+    except Exception as e:
+        raise ValueError("Failed to convert CDS to integer mask") from e
+
+    if mask.ndim != 1:
+        raise ValueError("Mask must be one-dimensional")
+    if len(sequence) != mask.size:
         raise ValueError("Sequence and mask lengths must match")
-    if any(type(value) is not int or value not in (0, 1) for value in cds):
-        raise ValueError("Mask must contain only integer zeros and ones")
+    if not np.isin(mask, (0, 1)).all():
+        raise ValueError("Mask must contain only zeros and ones")
 
-    start = next((i for i, value in enumerate(cds) if value == 1), len(cds))
-    end = start
+    first_codon_index = np.flatnonzero(mask)[0] if np.any(mask) else None
+    if first_codon_index is None:
+        return sequence, "", ""
 
-    while end < len(cds) and cds[end] == 1:
-        if cds[end : end + 3] != [1, 0, 0]:
-            raise ValueError(f"Incomplete CDS mask triplet at index {end}")
-        end += 3
+    for i in range(first_codon_index, mask.size, 3):
+        if mask[i] == 0:
+            last_codon_index = i
+            break
+    else:
+        last_codon_index = mask.size
 
-    if any(cds[end:]):
+    if strict and (
+        last_codon_index > mask.size
+        or mask[first_codon_index + 1:last_codon_index:3].any()
+        or mask[first_codon_index + 2:last_codon_index:3].any()
+        or last_codon_index + 3 > mask.size
+    ):
+        raise ValueError("CDS mask must contain complete 1, 0, 0 triplets")
+
+    # Include the last codon in the CDS
+    last_codon_index = min(last_codon_index + 3, mask.size)
+
+    if mask[last_codon_index:].any():
         raise ValueError("CDS mask must contain only zeros after the CDS")
 
-    return sequence[:start], sequence[start:end], sequence[end:]
+    return sequence[:first_codon_index], sequence[first_codon_index:last_codon_index], sequence[last_codon_index:]
 
 
 def combine_sequences(five_utr: str, cds: str, three_utr: str) -> tuple[str, list[int]]:
