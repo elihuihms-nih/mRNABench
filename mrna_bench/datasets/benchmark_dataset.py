@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from mrna_bench.utils import download_file, get_data_path
+from mrna_bench.utils import (
+    download_file,
+    get_data_path,
+    split_sequence,
+    combine_sequences,
+)
 
 
 class BenchmarkDataset(ABC):
@@ -13,12 +18,15 @@ class BenchmarkDataset(ABC):
     efficient, but easier to handle as most parts of the pipeline use raw text.
     """
 
+    # Is .data_df  the 5' UTR, CDS, and 3' UTR sequences or the sixtrack format of sequence + cds mask?
+    is_sixtrack: bool = True
+
     def __init__(
         self,
         dataset_name: str,
         species: str = "human",
         force_redownload: bool = False,
-        hf_url: str | None = None
+        hf_url: str | None = None,
     ):
         """Initialize BenchmarkDataset.
 
@@ -89,13 +97,26 @@ class BenchmarkDataset(ABC):
             raise TypeError("Dataframe is not a pandas DataFrame.")
 
         # Set invariant columns
-        invariant_col_set = set([
-            "sequence",
-            "gene",
-            "chromosome",
-            "cds",
-            "splice"
-        ])
+        if self.is_sixtrack:
+            invariant_col_set = set(
+                [
+                    "sequence",
+                    "gene",
+                    "chromosome",
+                    "cds",
+                    "splice",
+                ]
+            )
+        else:
+            invariant_col_set = set(
+                [
+                    "gene",
+                    "chromosome",
+                    "cds",
+                    "5utr",
+                    "3utr",
+                ]
+            )
 
         keep_col_set = invariant_col_set.union(set(target_cols))
         keep_cols = [c for c in self.data_df.columns if c in keep_col_set]
@@ -151,7 +172,7 @@ class BenchmarkDataset(ABC):
         split_ratios: tuple[float, float, float],
         random_seed: int = 2541,
         split_type: str = "homology",
-        split_kwargs: dict = {}
+        split_kwargs: dict = {},
     ) -> dict[str, pd.DataFrame]:
         """Get data splits for the dataset.
 
@@ -170,16 +191,62 @@ class BenchmarkDataset(ABC):
             split_kwargs["species"] = self.species
 
         splitter = SPLIT_CATALOG[split_type](**split_kwargs)
-        splits = splitter.get_all_splits_df(
-            self.data_df,
-            split_ratios,
-            random_seed
-        )
+        splits = splitter.get_all_splits_df(self.data_df, split_ratios, random_seed)
 
-        split_df = {
-            "train_df": splits[0],
-            "val_df": splits[1],
-            "test_df": splits[2]
-        }
+        split_df = {"train_df": splits[0], "val_df": splits[1], "test_df": splits[2]}
 
         return split_df
+
+    def convert_to_sequences(self, strict=False):
+        """Convert the dataset to separate transcript elements (cds, 5' UTR, 3' UTR)"""
+
+        if self.data_df is None:
+            raise RuntimeError("Dataframe not loaded.")
+
+        if not self.is_sixtrack or (
+            "5utr" in self.data_df.columns and "3utr" in self.data_df.columns
+        ):
+            raise ValueError("Dataset is already in separate transcript elements.")
+
+        if "sequence" not in self.data_df.columns or "cds" not in self.data_df.columns:
+            raise ValueError(
+                "Dataset must contain 'sequence' and 'cds' columns to convert to separate transcript elements."
+            )
+
+        rows = []
+        for _, row in self.data_df.iterrows():
+            utr5, cds, utr3 = split_sequence(row["sequence"], row["cds"], strict=strict)
+            rows.append({**row.to_dict(), "5utr": utr5, "cds": cds, "3utr": utr3})
+
+        self.data_df = pd.DataFrame(rows)
+        self.is_sixtrack = False
+
+        return self.data_df
+
+    def convert_to_sixtrack(self):
+        """Convert the dataset to sixtrack (sequence + cds + splice) format."""
+
+        if self.data_df is None:
+            raise RuntimeError("Dataframe not loaded.")
+
+        if self.is_sixtrack:
+            raise ValueError("Dataset is already in sixtrack format.")
+
+        if (
+            "5utr" not in self.data_df.columns
+            or "3utr" not in self.data_df.columns
+            or "cds" not in self.data_df.columns
+        ):
+            raise ValueError(
+                "Dataset must contain '5utr', 'cds', and '3utr' columns to convert to sixtrack format."
+            )
+
+        rows = []
+        for _, row in self.data_df.iterrows():
+            sequence, cds = combine_sequences(row["5utr"], row["cds"], row["3utr"])
+            rows.append({**row.to_dict(), "sequence": sequence, "cds": cds})
+
+        self.data_df = pd.DataFrame(rows)
+        self.is_sixtrack = True
+
+        return self.data_df
