@@ -234,8 +234,8 @@ class BenchmarkDataset(ABC):
 
         if (
             "5utr" not in self.data_df.columns
-            or "3utr" not in self.data_df.columns
             or "cds" not in self.data_df.columns
+            or "3utr" not in self.data_df.columns
         ):
             raise ValueError(
                 "Dataset must contain '5utr', 'cds', and '3utr' columns to convert to sixtrack format."
@@ -243,7 +243,11 @@ class BenchmarkDataset(ABC):
 
         rows = []
         for _, row in self.data_df.iterrows():
-            sequence, cds = combine_sequences(row["5utr"], row["cds"], row["3utr"])
+            sequence, cds = combine_sequences(
+                five_utr=row["5utr"].strip(),
+                cds=row["cds"].strip(),
+                three_utr=row["3utr"].strip(),
+            )
             rows.append({**row.to_dict(), "sequence": sequence, "cds": cds})
 
         self.data_df = pd.DataFrame(rows)
