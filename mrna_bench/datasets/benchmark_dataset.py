@@ -254,3 +254,10 @@ class BenchmarkDataset(ABC):
         self.is_sixtrack = True
 
         return self.data_df
+
+
+class BenchmarkDatasetFromExisting(BenchmarkDataset):
+    def _get_data_from_raw(self) -> pd.DataFrame:
+        raise NotImplementedError(
+            f"Loading dataset '{self.dataset_name}' from raw source is not implemented."
+        )

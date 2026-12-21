@@ -222,20 +222,26 @@ def revert_model_cache_var(old_value: str | None, cache_var: str = "HF_HUB_CACHE
         os.environ[cache_var] = old_value
 
 
-
 def split_sequence(
-    sequence: str,
-    cds: np.ndarray | pd.Series,
-    strict: bool = True
+    sequence: str, cds: np.ndarray | pd.Series = None, strict: bool = True
 ) -> tuple[str, str, str]:
     """Split mRNA using a mask marking each CDS codon's first base."""
+
     if not isinstance(sequence, str):
         raise ValueError("Expected a sequence string")
 
-    try:
-        mask = np.asarray(cds, dtype=int)
-    except Exception as e:
-        raise ValueError("Failed to convert CDS to integer mask") from e
+    if cds is None:
+        # Create a default CDS mask with 1, 0, 0 pattern for the sequence
+        mask = np.asarray([1, 0, 0] * (len(sequence) // 3), dtype=int)
+        if len(mask) < len(sequence):
+            mask = np.concatenate(
+                [mask, np.zeros(len(sequence) - len(mask), dtype=int)]
+            )
+    else:
+        try:
+            mask = np.asarray(cds, dtype=int)
+        except Exception as e:
+            raise ValueError("Failed to convert CDS to integer mask") from e
 
     if mask.ndim != 1:
         raise ValueError("Mask must be one-dimensional")
@@ -257,8 +263,8 @@ def split_sequence(
 
     if strict and (
         last_codon_index > mask.size
-        or mask[first_codon_index + 1:last_codon_index:3].any()
-        or mask[first_codon_index + 2:last_codon_index:3].any()
+        or mask[first_codon_index + 1 : last_codon_index : 3].any()
+        or mask[first_codon_index + 2 : last_codon_index : 3].any()
         or last_codon_index + 3 > mask.size
     ):
         raise ValueError("CDS mask must contain complete 1, 0, 0 triplets")
@@ -269,7 +275,11 @@ def split_sequence(
     if mask[last_codon_index:].any():
         raise ValueError("CDS mask must contain only zeros after the CDS")
 
-    return sequence[:first_codon_index], sequence[first_codon_index:last_codon_index], sequence[last_codon_index:]
+    return (
+        sequence[:first_codon_index],
+        sequence[first_codon_index:last_codon_index],
+        sequence[last_codon_index:],
+    )
 
 
 def combine_sequences(five_utr: str, cds: str, three_utr: str) -> tuple[str, list[int]]:

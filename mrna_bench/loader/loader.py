@@ -1,6 +1,10 @@
 from typing import TYPE_CHECKING, Type
 
-from mrna_bench.datasets import BenchmarkDataset, DATASET_CATALOG
+from mrna_bench.datasets import (
+    BenchmarkDataset,
+    BenchmarkDatasetFromExisting,
+    DATASET_CATALOG,
+)
 
 if TYPE_CHECKING:
     import torch
@@ -36,14 +40,15 @@ def load_model(
     return model
 
 
-def load_dataset(
-    dataset_name: str,
-    force_redownload: bool = False
-) -> BenchmarkDataset:
+def load_dataset(dataset_name: str, force_redownload: bool = False) -> BenchmarkDataset:
     """Load Benchmark Dataset.
 
     Args:
         dataset_name: Name of the dataset.
         force_redownload: Forces data file redownload.
     """
+
+    if dataset_name not in DATASET_CATALOG:
+        return BenchmarkDatasetFromExisting(dataset_name)
+
     return DATASET_CATALOG[dataset_name](force_redownload)
