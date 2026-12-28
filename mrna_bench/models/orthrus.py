@@ -23,14 +23,11 @@ class Orthrus(EmbeddingModel):
         """Get shortened name of model version."""
         return model_version.replace("-track", "")
 
-    def __init__(self, model_version: str, device: torch.device):
+    def __init__(self, repo: str, model_version: str, device: torch.device):
         """Initialize Orthrus model.
 
         Args:
-            model_version: Version of Orthrus to load. Valid values are: {
-                "orthrus-base-4-track",
-                "orthrus-large-6-track"
-            }
+            model_version: Version of Orthrus to load.
             device: PyTorch device to send model to.
         """
         super().__init__(model_version, device)
@@ -38,24 +35,20 @@ class Orthrus(EmbeddingModel):
         try:
             from transformers import AutoModel
         except ImportError:
-            raise ImportError(
-                "Install base_models optional dependency to use Orthrus."
-            )
+            raise ImportError("Install base_models optional dependency to use Orthrus.")
 
-        model_hf_path = "quietflamingo/{}".format(model_version)
+        model_hf_path = "{}/{}".format(repo, model_version)
         model = AutoModel.from_pretrained(
-            model_hf_path,
-            trust_remote_code=True,
-            cache_dir=get_model_weights_path()
+            model_hf_path, trust_remote_code=True, cache_dir=get_model_weights_path()
         )
 
-        self.is_sixtrack = model_version == "orthrus-large-6-track"
+        self.is_sixtrack = "6-track" in model_version
         self.model = model.to(device)
 
     def embed_sequence(
         self,
         sequence: str,
-        agg_fn: Callable | None = None
+        agg_fn: Callable | None = None,
     ) -> torch.Tensor:
         """Embed sequence using four track Orthrus.
 
@@ -72,10 +65,12 @@ class Orthrus(EmbeddingModel):
             )
 
         if self.is_sixtrack:
-            raise ValueError((
-                "Currently loaded model is six track."
-                "Use embed_sequence_sixtrack instead."
-            ))
+            raise ValueError(
+                (
+                    "Currently loaded model is six track."
+                    "Use embed_sequence_sixtrack instead."
+                )
+            )
 
         ohe_sequence = self.model.seq_to_oh(sequence).to(self.device)
         model_input_tt = ohe_sequence.unsqueeze(0)
@@ -83,9 +78,7 @@ class Orthrus(EmbeddingModel):
         lengths = torch.Tensor([model_input_tt.shape[1]]).to(self.device)
 
         embedding = self.model.representation(
-            model_input_tt,
-            lengths,
-            channel_last=True
+            model_input_tt, lengths, channel_last=True
         )
 
         return embedding
@@ -118,11 +111,9 @@ class Orthrus(EmbeddingModel):
 
         ohe_sequence = self.model.seq_to_oh(sequence).numpy()
 
-        model_input = np.hstack((
-            ohe_sequence,
-            cds.reshape(-1, 1),
-            splice.reshape(-1, 1)
-        ))
+        model_input = np.hstack(
+            (ohe_sequence, cds.reshape(-1, 1), splice.reshape(-1, 1))
+        )
 
         model_input_tt = torch.Tensor(model_input).to(self.device)
         model_input_tt = model_input_tt.unsqueeze(0)
@@ -130,9 +121,34 @@ class Orthrus(EmbeddingModel):
         lengths = torch.Tensor([model_input_tt.shape[1]]).to(self.device)
 
         embedding = self.model.representation(
-            model_input_tt,
-            lengths,
-            channel_last=True
+            model_input_tt, lengths, channel_last=True
         )
 
         return embedding
+
+
+class OrthrusNature(Orthrus):
+    """Link: https://huggingface.co/antichronology/orthrus"""
+
+    def __init__(self, model_version: str, device: torch.device):
+        if model_version not in [
+            "orthrus-4-track",
+            "orthrus-6-track",
+            "orthrus-small-6-track",
+            "orthrus-mlm-6-track",
+        ]:
+            raise ValueError(f"Invalid model version: {model_version}")
+
+        super().__init__("antichronology", model_version, device)
+
+
+class OrthrusPreprint(Orthrus):
+    def __init__(self, model_version: str, device: torch.device):
+        if model_version not in [
+            "orthrus-base-4-track",
+            "orthrus-large-4-track",
+            "orthrus-large-6-track",
+        ]:
+            raise ValueError(f"Invalid model version: {model_version}")
+
+        super().__init__("quietflamingo", model_version, device)

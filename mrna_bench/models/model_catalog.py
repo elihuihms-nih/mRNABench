@@ -15,7 +15,7 @@ from .naive_baseline import NaiveBaseline
 from .naive_mamba import NaiveMamba
 from .nucleotide_transformer import NucleotideTransformer
 from .omnigenome import OmniGenome
-from .orthrus import Orthrus
+from .orthrus import OrthrusNature, OrthrusPreprint
 from .plant_rnafm import PlantRNAFM
 from .rinalmo import RiNALMo
 from .rnabert import RNABERT
@@ -27,7 +27,6 @@ from .utrbert import UTRBERT
 from .utrlm import UTRLM
 
 from .embedding_model import EmbeddingModel
-
 
 MODEL_CATALOG: dict[str, Type[EmbeddingModel]] = {
     "Borzoi": Borzoi,
@@ -46,7 +45,8 @@ MODEL_CATALOG: dict[str, Type[EmbeddingModel]] = {
     "NucleotideTransformer": NucleotideTransformer,
     "RiNALMo": RiNALMo,
     "OmniGenome": OmniGenome,
-    "Orthrus": Orthrus,
+    "Orthrus": OrthrusNature,
+    "Orthrus-Preprint": OrthrusPreprint,
     "Plant-RNAFM": PlantRNAFM,
     "RNABERT": RNABERT,
     "RNAErnie": RNAErnie,
@@ -69,24 +69,27 @@ MODEL_VERSION_MAP: dict[str, list[str]] = {
         "flashzoi-replicate-2",
         "flashzoi-replicate-3",
         "borzoi",
-        "flashzoi"
+        "flashzoi",
     ],
     "CodonBERT": ["codonbert"],
     "DNABERT-S": ["dnabert-s"],
     "DNABERT2": ["dnabert2"],
     "Enformer": ["enformer-official-rough"],
-    "ERNIE-RNA": ["ernierna", "ernierna-ss"],
+    "ERNIE-RNA": [
+        "ernierna",
+        "ernierna-ss",
+    ],
     "Evo1": [
         "evo-1.5-8k-base",
         "evo-1-8k-base",
-        "evo-1-131k-base"
+        "evo-1-131k-base",
     ],
     "Evo2": [
         "evo2_40b",
         "evo2_7b",
         "evo2_40b_base",
         "evo2_7b_base",
-        "evo2_1b_base"
+        "evo2_1b_base",
     ],
     "Helix-mRNA": ["helix-mrna"],
     "HyenaDNA": [
@@ -94,16 +97,14 @@ MODEL_VERSION_MAP: dict[str, list[str]] = {
         "hyenadna-medium-450k-seqlen-hf",
         "hyenadna-medium-160k-seqlen-hf",
         "hyenadna-small-32k-seqlen-hf",
-        "hyenadna-tiny-16k-seqlen-d128-hf"
+        "hyenadna-tiny-16k-seqlen-d128-hf",
     ],
     "mRNABERT": ["mRNABERT"],
     "NaiveBaseline": [
         "naive-4-track",
-        "naive-6-track"
+        "naive-6-track",
     ],
-    "NaiveMamba": [
-        "naive-mamba"
-    ],
+    "NaiveMamba": ["naive-mamba"],
     "NucleotideTransformer": [
         "2.5b-multi-species",
         "2.5b-1000g",
@@ -112,26 +113,36 @@ MODEL_VERSION_MAP: dict[str, list[str]] = {
         "v2-50m-multi-species",
         "v2-100m-multi-species",
         "v2-250m-multi-species",
-        "v2-500m-multi-species"
+        "v2-500m-multi-species",
     ],
     "OmniGenome": [
         "omnigenome-52m",
-        "omnigenome-186m"
+        "omnigenome-186m",
     ],
     "Orthrus": [
+        "orthrus-4-track",
+        "orthrus-6-track",
+        "orthrus-small-6-track",
+        "orthrus-mlm-6-track",
+    ],
+    "Orthrus-Preprint": [
+        "orthrus-base-4-track",
+        "orthrus-large-4-track",
         "orthrus-large-6-track",
-        "orthrus-base-4-track"
     ],
     "Plant-RNAFM": ["plant_rnafm"],
     "RiNALMo": ["rinalmo"],
     "RNABERT": ["rnabert"],
     "RNAErnie": ["rnaernie"],
-    "RNA-FM": ["rna-fm", "mrna-fm"],
+    "RNA-FM": [
+        "rna-fm",
+        "mrna-fm",
+    ],
     "RNA-MSM": ["rnamsm"],
     "SpliceBERT": [
         "SpliceBERT.1024nt",
         "SpliceBERT-human.510nt",
-        "SpliceBERT.510nt"
+        "SpliceBERT.510nt",
     ],
     "3UTRBERT": [
         "utrbert-3mer",
@@ -141,12 +152,12 @@ MODEL_VERSION_MAP: dict[str, list[str]] = {
         "utrbert-3mer-utronly",
         "utrbert-4mer-utronly",
         "utrbert-5mer-utronly",
-        "utrbert-6mer-utronly"
+        "utrbert-6mer-utronly",
     ],
     "UTR-LM": [
         "utrlm-te_el",
         "utrlm-mrl",
         "utrlm-te_el-utronly",
-        "utrlm-mrl-utronly"
-    ]
+        "utrlm-mrl-utronly",
+    ],
 }
