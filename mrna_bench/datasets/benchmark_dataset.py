@@ -208,14 +208,22 @@ class BenchmarkDataset(ABC):
         ):
             raise ValueError("Dataset is already in separate transcript elements.")
 
-        if "sequence" not in self.data_df.columns or "cds" not in self.data_df.columns:
+        if "sequence" not in self.data_df.columns:
             raise ValueError(
-                "Dataset must contain 'sequence' and 'cds' columns to convert to separate transcript elements."
+                "Dataset must contain at least a 'sequence' column to convert to separate transcript elements."
             )
 
         rows = []
-        for _, row in self.data_df.iterrows():
-            utr5, cds, utr3 = split_sequence(row["sequence"], row["cds"], strict=strict)
+        for idx, row in self.data_df.iterrows():
+            cds_mask = row.get("cds", [1, 0, 0] * (len(row["sequence"]) // 3))
+            try:
+                utr5, cds, utr3 = split_sequence(
+                    row["sequence"], cds_mask, strict=strict
+                )
+            except ValueError as e:
+                if strict:
+                    raise ValueError(f"Error splitting sequence at row {idx+1}: {e}")
+                utr5, cds, utr3 = "", "", ""
             rows.append({**row.to_dict(), "5utr": utr5, "cds": cds, "3utr": utr3})
 
         self.data_df = pd.DataFrame(rows)

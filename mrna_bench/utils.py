@@ -265,9 +265,8 @@ def split_sequence(
         last_codon_index > mask.size
         or mask[first_codon_index + 1 : last_codon_index : 3].any()
         or mask[first_codon_index + 2 : last_codon_index : 3].any()
-        or last_codon_index + 3 > mask.size
     ):
-        raise ValueError("CDS mask must contain complete 1, 0, 0 triplets")
+        raise ValueError("Mask for CDS region must contain complete 1, 0, 0 triplets")
 
     # Include the last codon in the CDS
     last_codon_index = min(last_codon_index + 3, mask.size)
